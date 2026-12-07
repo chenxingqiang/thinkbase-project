@@ -1,12 +1,14 @@
 # AgentFlow Documentation
 
+> Start at the repository [README](../README.md). This page is an older overview of the AgentFlow library. Install, tests, and the AgentISA paper are on that front page.
+
 ## Overview
 
 AgentFlow is a powerful and flexible AI Agent Workflow Management System that enables the creation, configuration, and management of intelligent agents. It provides a comprehensive framework for building agent-based applications with features like dynamic configuration, workflow management, and extensive testing capabilities.
 
 ## Latest Version
 
-Current version: v0.1.1
+Current version: v0.1.2 (see the repository [README](../README.md))
 - Fixed workflow transform functions to handle step and context parameters
 - Added feature engineering and outlier removal transforms
 - Improved test suite and type hints
@@ -26,11 +28,12 @@ Current version: v0.1.1
 
 ```bash
 # Clone the repository
-git clone https://github.com/chenxingqiang/agentflow.git
+git clone https://github.com/chenxingqiang/thinkbase-project.git
 
-# Install dependencies
-cd agentflow
-pip install -r requirements.txt
+# Install dependencies. Prefer the lock file; see the repository README.
+cd thinkbase-project
+python3 -m venv venv
+./venv/bin/pip install -r requirements.lock
 ```
 
 ## Core Components

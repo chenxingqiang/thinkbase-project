@@ -1,5 +1,7 @@
 # AgentFlow Directory Structure
 
+> The repository [README](../README.md) is the page to follow for install and tests. This file is a map of the `agentflow` package. The current version is in [`version.py`](version.py) (`0.1.2`).
+
 ## Overview
 
 AgentFlow is organized into several key modules and packages that provide different functionalities for AI agent workflow management.
@@ -131,7 +133,7 @@ agentflow/
 
 ## Version Information
 
-Current version: v0.1.1
+Current version: v0.1.2
 - Enhanced workflow transform functions
 - Added new transformation tools
 - Improved testing and documentation
