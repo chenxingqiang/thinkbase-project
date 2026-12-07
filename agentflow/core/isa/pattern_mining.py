@@ -50,26 +50,29 @@ class SequenceMiner:
         # Exclusive upper bound, matching the historical
         # ``range(2, min(10, n + 1))``: the longest window is 9, not 10.
         upper = min(10, n + 1)
-        # Length 1 is the antecedent of every length-2 window.
-        counts: Dict[int, Dict[Tuple[str, ...], int]] = {}
-        for length in range(1, upper):
+
+        def window_counts(length: int) -> Dict[Tuple[str, ...], int]:
             counter: Dict[Tuple[str, ...], int] = {}
             for i in range(n - length + 1):
                 key = tuple(ids[i:i + length])
                 counter[key] = counter.get(key, 0) + 1
-            counts[length] = counter
+            return counter
 
+        # Only the previous length is needed as the antecedent, so a
+        # long trace keeps two counters instead of one per length.
+        antecedent = window_counts(1)
         for length in range(2, upper):
+            current = window_counts(length)
             for i in range(n - length + 1):
                 candidate = instructions[i:i + length]
                 if not self._is_valid_candidate(candidate):
                     continue
                 key = tuple(ids[i:i + length])
-                frequency = counts[length][key]
+                frequency = current[key]
                 support = frequency / n
                 if support < self.min_support:
                     continue
-                antecedent_freq = counts[length - 1][tuple(ids[i:i + length - 1])]
+                antecedent_freq = antecedent[tuple(ids[i:i + length - 1])]
                 confidence = (
                     0.0 if antecedent_freq == 0
                     else frequency / antecedent_freq
@@ -84,6 +87,7 @@ class SequenceMiner:
                         frequency=frequency,
                     )
                 )
+            antecedent = current
 
         return sequences
     

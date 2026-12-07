@@ -479,12 +479,13 @@ class DynamicOptimizer:
         Object identity matters because a compiled trace holds those
         instances. The fields are the ones the static passes read, so
         mutating ``side_effects`` or the dependency lists on the same
-        objects misses the memo. The rule table is snapshotted so adding
-        or replacing a peephole pattern invalidates it too.
+        objects misses the memo. Each peephole pattern's own names are
+        snapshotted, not only the joined key and the replacement, and
+        ``max_trace_passes`` is part of the key.
         """
         rules = tuple(
-            (name, tuple(replacement))
-            for name, (_pattern, replacement) in
+            (name, tuple(pattern), tuple(replacement))
+            for name, (pattern, replacement) in
             self.trace_optimizer.peephole_patterns.items()
         )
         structure = tuple(
@@ -500,15 +501,51 @@ class DynamicOptimizer:
             )
             for instr in instructions
         )
-        return (structure, rules)
+        return (structure, rules, self.max_trace_passes)
+
+    def _publish_trace(self, optimized: List[Instruction],
+                       originals: List[Instruction]) -> List[Instruction]:
+        """A list the caller can mutate without touching the memo.
+
+        Instructions that were already in the recorded trace are the
+        instances the hot path is supposed to run, so they are shared.
+        Nodes the optimizer created (fused composites, peephole
+        placeholders) are copied: those objects exist only inside the
+        compiled form, and a caller writing on the returned list must
+        not change the next hit.
+        """
+        original_ids = {id(instr) for instr in originals}
+        return [
+            instr if id(instr) in original_ids else self._copy_generated(instr)
+            for instr in optimized
+        ]
+
+    def _copy_generated(self, instr: Instruction) -> Instruction:
+        """Copy one optimizer-created instruction. Components stay shared."""
+        from .instruction import CompositeInstruction
+        if isinstance(instr, CompositeInstruction):
+            clone = CompositeInstruction(
+                id=instr.id,
+                name=instr.name,
+                components=list(instr.components),
+                composition_type=instr.composition_type,
+                side_effects=instr.side_effects,
+            )
+            clone.outputs = list(getattr(instr, "outputs", []) or [])
+            clone.dependencies = list(getattr(instr, "dependencies", []) or [])
+            return clone
+        if isinstance(instr, _PatternPlaceholderInstruction):
+            return _PatternPlaceholderInstruction(id=instr.id, name=instr.name)
+        return instr
 
     def optimize_hot_path(self, path_id: str) -> Optional[List[Instruction]]:
         """Optimize a hot execution path.
 
         An unchanged trace (same instruction instances and pass-visible
-        fields, same peephole table) returns the previously compiled
-        form. The caller receives a new list so it can reorder that
-        list without poisoning the memo. Evicting the path drops it.
+        fields, same peephole patterns, same pass limit) returns the
+        previously compiled form. The caller receives a new list, and
+        optimizer-created nodes in that list are copies. Evicting the
+        path drops the memo.
         """
         if path_id not in self.hot_paths:
             return None
@@ -517,13 +554,13 @@ class DynamicOptimizer:
         key = self._trace_compile_key(instructions)
         cached = self._compiled_traces.get(path_id)
         if cached is not None and cached[0] == key:
-            return list(cached[1])
+            return self._publish_trace(cached[1], instructions)
 
         optimized = self._optimize_trace(instructions)
 
         if self._verify_optimization(path_id, optimized):
             self._compiled_traces[path_id] = (key, optimized)
-            return list(optimized)
+            return self._publish_trace(optimized, instructions)
         self._compiled_traces.pop(path_id, None)
         return None
 

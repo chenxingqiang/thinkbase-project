@@ -71,9 +71,9 @@ class AgentSynchronizationInstruction(BaseInstruction):
                     "ready": set(),
                     "data": {},
                     "start_time": time.time(),
-                    # Set when ready-set membership changes so waiters wake
-                    # on arrival instead of polling.
-                    "event": asyncio.Event(),
+                    # Notified on every arrival so a waiter whose width is
+                    # already met wakes even when the arriver is still short.
+                    "condition": asyncio.Condition(),
                 }
             
             # Register participant
@@ -110,35 +110,33 @@ class AgentSynchronizationInstruction(BaseInstruction):
         The barrier width is ``context.params["expected_participants"]``
         when provided, otherwise ``coordination_config.max_participants``.
         Agents are released once every expected participant is ready.
+        A caller with a smaller width is released by a later arrival even
+        when that arrival is still waiting on a larger width.
         """
         sync_point = self.sync_points[sync_id]
         sync_point["ready"].add(agent_id)
-        
+
         # Share agent data
         sync_point["data"][agent_id] = context.params.get("sync_data", {})
-        
+
         expected = int(context.params.get(
             "expected_participants", self.coordination_config.max_participants
         ))
 
-        # Each waiter has its own width. An arrival sets the shared event;
-        # a waiter whose width is still unmet clears it and waits again.
-        # The clear/recheck pair has no await between them, so an arrival
-        # that landed before the wait cannot be missed.
-        event = sync_point.setdefault("event", asyncio.Event())
+        condition = sync_point.setdefault("condition", asyncio.Condition())
         deadline = time.monotonic() + self.coordination_config.timeout_seconds
-        while len(sync_point["ready"]) < expected:
-            remaining = deadline - time.monotonic()
-            if remaining <= 0:
-                raise TimeoutError("Synchronization timeout")
-            event.clear()
-            if len(sync_point["ready"]) >= expected:
-                break
-            try:
-                await asyncio.wait_for(event.wait(), timeout=remaining)
-            except TimeoutError:
-                raise TimeoutError("Synchronization timeout") from None
-        event.set()
+        async with condition:
+            # Ready-set membership just changed. Notify while holding the
+            # lock so a waiter already inside wait() cannot miss it.
+            condition.notify_all()
+            while len(sync_point["ready"]) < expected:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise TimeoutError("Synchronization timeout")
+                try:
+                    await asyncio.wait_for(condition.wait(), timeout=remaining)
+                except TimeoutError:
+                    raise TimeoutError("Synchronization timeout") from None
     
     def _update_metrics(self, sync_id: str):
         """Update coordination metrics."""
@@ -201,7 +199,12 @@ class ResourceCoordinationInstruction(BaseInstruction):
             return ExecutionResult(
                 success=True,
                 output={"allocation": allocation},
-                state_updates={"resource_allocation": self.resource_allocations},
+                state_updates={
+                    "resource_allocation": {
+                        agent: dict(amounts)
+                        for agent, amounts in self.resource_allocations.items()
+                    }
+                },
                 metrics=self.metrics.__dict__
             )
             
@@ -231,14 +234,17 @@ class ResourceCoordinationInstruction(BaseInstruction):
             if amount > available:
                 raise ValueError(f"Insufficient {resource}: requested {amount}, available {available}")
 
+        # Keep a private copy. The caller's dict, and the dict handed
+        # back in state_updates, must not be able to move _usage.
+        stored = {resource: float(amount) for resource, amount in request.items()}
         previous = self.resource_allocations.get(agent_id)
         if previous:
             for resource, amount in previous.items():
                 self._usage[resource] = self._usage.get(resource, 0.0) - amount
-        self.resource_allocations[agent_id] = request
-        for resource, amount in request.items():
+        self.resource_allocations[agent_id] = stored
+        for resource, amount in stored.items():
             self._usage[resource] = self._usage.get(resource, 0.0) + amount
-        return request
+        return dict(stored)
 
     def _calculate_usage(self) -> Dict[str, float]:
         """Calculate current resource usage from the running totals."""

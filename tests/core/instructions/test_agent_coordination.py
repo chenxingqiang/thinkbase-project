@@ -2,8 +2,8 @@
 
 import pytest
 import asyncio
-import time
 from typing import Dict, Any
+from unittest.mock import patch
 from agentflow.core.instructions.agent_coordination import (
     AgentSynchronizationInstruction,
     ResourceCoordinationInstruction,
@@ -345,14 +345,46 @@ async def test_barrier_width_from_expected_participants(coordination_config):
         return await instruction.execute(ctx)
 
     # Two agents, barrier width explicitly 2: both release together,
-    # and the first does not sit through a poll interval.
-    started = time.perf_counter()
-    r1, r2 = await asyncio.gather(arrive("a1", 2), arrive("a2", 2))
-    elapsed = time.perf_counter() - started
+    # and neither one waits on a poll sleep.
+    sleeps = []
+    real_sleep = asyncio.sleep
+
+    async def spy_sleep(delay=0, result=None):
+        sleeps.append(delay)
+        return await real_sleep(delay, result)
+
+    with patch("agentflow.core.instructions.agent_coordination.asyncio.sleep", spy_sleep):
+        r1, r2 = await asyncio.gather(arrive("a1", 2), arrive("a2", 2))
     assert r1.success and r2.success
-    assert elapsed < 0.04, elapsed
+    assert not any(delay >= 0.05 for delay in sleeps)
     shared = r1.output["sync_data"]
     assert {v["who"] for v in shared.values()} == {"a1", "a2"}
+
+    # A narrower waiter must be released by an arrival that is itself
+    # still short of a wider barrier, not left asleep until timeout.
+    mixed = AgentSynchronizationInstruction(
+        name="mixed_width",
+        coordination_config=CoordinationConfig(timeout_seconds=0.25),
+    )
+
+    async def arrive_mixed(agent_id, expected):
+        ctx = ExecutionContext(
+            params={
+                "sync_id": "mixed-1",
+                "agent_id": agent_id,
+                "sync_data": {"who": agent_id},
+                "expected_participants": expected,
+            },
+            state={},
+            metadata={},
+        )
+        return await mixed.execute(ctx)
+
+    narrow, wide = await asyncio.gather(
+        arrive_mixed("narrow", 2), arrive_mixed("wide", 3)
+    )
+    assert narrow.success
+    assert not wide.success
 
 
 @pytest.mark.asyncio
@@ -415,10 +447,26 @@ async def test_concurrent_resource_requests(coordination_config):
         )
         return await instruction.execute(ctx)
 
-    results = await asyncio.gather(*[request(f"a{i}", 2.0) for i in range(5)])
-    # Exactly four 2.0-CPU requests fit within the limit of 8.0.
-    assert sum(1 for r in results if r.success) == 4
+    held = {"cpu": 2.0}
+
+    async def request_held():
+        ctx = ExecutionContext(
+            params={"agent_id": "held", "resource_request": held},
+            state={},
+            metadata={},
+        )
+        return await instruction.execute(ctx)
+
+    # Grant the caller's own dict first, then fill the remaining 6.0.
+    # Three more 2.0 requests fit; the fourth does not.
+    assert (await request_held()).success
+    results = await asyncio.gather(*[request(f"a{i}", 2.0) for i in range(4)])
+    assert sum(1 for r in results if r.success) == 3
     assert instruction.metrics.failed_coordinations == 1
+    # Mutating the caller's dict after the grant must not free that capacity.
+    held["cpu"] = 0.0
+    overflow = await request("late", 2.0)
+    assert not overflow.success
 
 
 @pytest.mark.asyncio

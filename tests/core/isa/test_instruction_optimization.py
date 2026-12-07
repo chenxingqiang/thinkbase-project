@@ -179,6 +179,34 @@ async def test_optimization_manager(optimization_manager, test_instructions):
     test_instructions[0].side_effects = False
     optimization_manager.record_execution(test_instructions, metrics)
     assert calls["n"] == 3
+    # The joined rule key can stay put while the pattern list changes.
+    pattern = ["also-absent"]
+    dynamic.trace_optimizer.add_peephole_pattern(pattern, ["y"])
+    optimization_manager.record_execution(test_instructions, metrics)
+    assert calls["n"] == 4
+    pattern.append("mutated")
+    optimization_manager.record_execution(test_instructions, metrics)
+    assert calls["n"] == 5
+    dynamic.max_trace_passes = 1
+    optimization_manager.record_execution(test_instructions, metrics)
+    assert calls["n"] == 6
+
+    # A fused node handed back to the caller is a copy of the memo.
+    left = TestInstruction("c1", "c1")
+    right = TestInstruction("c2", "c2")
+    left.side_effects = False
+    right.side_effects = False
+    left.outputs = ["out_a"]
+    right.outputs = ["out_b"]
+    hot = DynamicOptimizer(hot_path_threshold=0)
+    hot.record_execution("fused", [left, right], metrics)
+    first = hot.optimize_hot_path("fused")
+    assert first is not None and len(first) == 1
+    first[0].name = "tampered"
+    second = hot.optimize_hot_path("fused")
+    assert second is not None
+    assert second[0] is not first[0]
+    assert second[0].name.startswith("merged_")
 
 def test_resource_estimation(pipeline_scheduler, test_instructions):
     """Test resource estimation for instructions."""
