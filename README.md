@@ -20,7 +20,7 @@ The supplementary material is [`docs/AgentISA_supplementary.md`](docs/AgentISA_s
 
 ## Install
 
-Python 3.10 or newer. The committed results were produced on Python 3.14; `requirements.lock` is the exact set of packages behind those results. `requirements.txt` only records lower bounds.
+Python 3.11 or newer. `requirements.lock` pins pandas 3.0.6, which does not install on 3.10. The committed results were produced on Python 3.14. `requirements.txt` only records lower bounds.
 
 ```bash
 git clone https://github.com/chenxingqiang/thinkbase-project.git
@@ -69,9 +69,9 @@ asyncio.run(main())
 PY
 ```
 
-You should see `{'text': 'hello'}`.
+You should see `{'text': 'hello'}`. `Echo.execute` returns that dict directly. It does not read or write a result cache.
 
-The result cache on that path is the legacy store. A typed cache that keeps the tenant in the key and drops entries a write can touch is opt-in: set `AGENTFLOW_CACHE_POLICY=typed` for instructions that declare `side_effects=False`. The paper's Section 5.9 explains why that is not the default. [`REPRODUCING.md`](REPRODUCING.md) has the one-line check that the suite still passes under the switch.
+The typed result cache is a separate switch. `AGENTFLOW_CACHE_POLICY=typed` sends instructions that declare `side_effects=False` through `SoundResultCache`. An identity-dependent read is stored only inside `tenant_scope(...)` from `agentflow.core.isa.sound_cache`. Without a tenant, or without declaring the read identity-independent, the store refuses the entry and the call misses. Section 5.9 of the paper explains why this is not the default. [`REPRODUCING.md`](REPRODUCING.md) has the one-line check that the suite still passes under the switch.
 
 ## Tests
 
@@ -79,9 +79,9 @@ The result cache on that path is the legacy store. A typed cache that keeps the 
 ./venv/bin/python -m pytest tests/ -q
 ```
 
-[`REPRODUCING.md`](REPRODUCING.md) records the expected summary: `1457 passed, 14 skipped`. Two practical notes from that file, because they fail collection in otherwise healthy checkouts:
+[`REPRODUCING.md`](REPRODUCING.md) records the expected summary: `1457 passed, 14 skipped`. Two practical notes, because they fail collection in otherwise healthy checkouts:
 
-- Coordination tests start a local Ray session. If `$HOME` is not writable, point `HOME` at a directory that is, or set `RAY_AUTH_MODE=disabled`.
+- Coordination tests start a local Ray session. If `$HOME` is not writable, point `HOME` at a directory that is. The workflow API test's Ray dashboard listens on `127.0.0.1`.
 - A SOCKS proxy in `all_proxy` makes `litellm` fail at import when `socksio` is absent. Unset `all_proxy` and `ALL_PROXY` before collecting.
 
 A smaller slice, the coordination and security tests the paper counts as 43:

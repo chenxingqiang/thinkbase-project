@@ -35,8 +35,8 @@ python -m pytest tests/ -q
 ```
 
 Note: the coordination tests initialize a local Ray session; on machines
-where `$HOME` is not writable, redirect `HOME` to a writable directory first,
-or set `RAY_AUTH_MODE=disabled` for the session-scoped autouse `ray.init`.
+where `$HOME` is not writable, redirect `HOME` to a writable directory first.
+The workflow API test binds the Ray dashboard to `127.0.0.1`.
 If a SOCKS proxy is exported (`all_proxy=socks5://…`) and `socksio` is not
 installed, un-set it before collecting the suite — `litellm` fetches its
 model-cost map through `httpx` at import time and fails collection otherwise

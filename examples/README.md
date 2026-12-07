@@ -136,4 +136,4 @@ pytest tests/
 
 ## License
 
-MIT License - see LICENSE file for details
+This repository has no `LICENSE` file. Ask the author before reuse. See the repository README.
