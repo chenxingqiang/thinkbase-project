@@ -19,11 +19,7 @@ The agent is configured with the following capabilities:
 
 ## Prerequisites
 
-1. Install the required dependencies:
-```bash
-pip install agentflow-core
-pip install deepseek-coder
-```
+1. Install this repository from the [repository README](../README.md) (Python 3.11 or newer, `requirements.lock`). The example imports `openai` and `agentflow`. There is no `agentflow-core` package.
 
 2. Set up your DeepSeek API credentials in your environment:
 ```bash

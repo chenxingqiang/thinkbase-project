@@ -11,8 +11,9 @@ the commit hash is recorded below at submission time.
   submission snapshot is the parent of any post-camera fix).
 - Runtime: Python 3.14 with the packages listed in `requirements.txt`. Those
   pins are lower bounds (`>=`); `requirements.lock` records the exact 155
-  distributions the committed results were produced with, and `venv/` is not
-  committed. Create the environment with
+  distributions the committed results were produced with. The lockfile needs
+  Python 3.11 or newer (`pandas==3.0.6`). `venv/` is not committed. Create
+  the environment with
   `python3 -m venv venv && ./venv/bin/pip install -r requirements.lock`. Every command below assumes `./venv/bin/python`; the
   `python` / `python3` spellings work only when that interpreter is on `PATH`.
 - Build: `python3 scripts/build_paper.py` regenerates `docs/AgentISA.tex`
@@ -35,8 +36,8 @@ python -m pytest tests/ -q
 ```
 
 Note: the coordination tests initialize a local Ray session; on machines
-where `$HOME` is not writable, redirect `HOME` to a writable directory first,
-or set `RAY_AUTH_MODE=disabled` for the session-scoped autouse `ray.init`.
+where `$HOME` is not writable, redirect `HOME` to a writable directory first.
+The workflow API test binds its Ray dashboard to `127.0.0.1`.
 If a SOCKS proxy is exported (`all_proxy=socks5://…`) and `socksio` is not
 installed, un-set it before collecting the suite — `litellm` fetches its
 model-cost map through `httpx` at import time and fails collection otherwise

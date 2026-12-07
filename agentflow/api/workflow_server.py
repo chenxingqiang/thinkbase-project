@@ -44,7 +44,7 @@ def initialize_ray():
         if not ray.is_initialized():
             ray.init(
                 logging_level=logging.INFO,
-                dashboard_host='0.0.0.0',
+                dashboard_host='127.0.0.1',
                 ignore_reinit_error=True
             )
             logger.info("Ray initialized with basic configuration")

@@ -4,34 +4,20 @@
 
 ### Prerequisites
 
-- Python 3.8 or higher
-- pip package manager
-- Virtual environment (recommended)
+- Python 3.11 or newer
+- pip
+- A virtual environment
 
-### Basic Installation
-
-1. Create and activate a virtual environment (recommended):
-```bash
-python -m venv venv
-source venv/bin/activate  # On Unix/macOS
-# or
-.\venv\Scripts\activate  # On Windows
-```
-
-2. Install using pip:
-```bash
-pip install agentflow
-```
-
-### Development Installation
-
-For development purposes, install from source:
+Install from this repository. There is no published `agentflow` package and no `setup.py`. The repository [README](../README.md) is the install path:
 
 ```bash
-git clone https://github.com/yourusername/agentflow.git
-cd agentflow
-pip install -e ".[dev]"
+git clone https://github.com/chenxingqiang/thinkbase-project.git
+cd thinkbase-project
+python3 -m venv venv
+./venv/bin/pip install -r requirements.lock
 ```
+
+Run commands from that directory so Python imports the local `agentflow` package.
 
 ## Configuration
 
@@ -129,10 +115,7 @@ mypy = "^0.950"
 
 ### Local Deployment
 
-1. Install the package:
-```bash
-pip install agentflow
-```
+1. Install this repository as described in the [repository README](../README.md). There is no `pip install agentflow` package.
 
 2. Create a configuration file:
 ```bash

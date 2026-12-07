@@ -8,7 +8,7 @@ Before you begin, make sure you have the following:
 
 1. An Exa API key (Get it [here](https://docs.exa.ai/reference/getting-started-with-python))
 2. An OpenAI API key
-3. Python 3.7 or later installed
+3. Python 3.11 or newer installed
 
 ## Installation
 

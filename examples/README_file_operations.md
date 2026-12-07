@@ -142,7 +142,7 @@ tests/
 
 ## Dependencies
 
-- Python 3.8+
+- Python 3.11+
 - asyncio
 - pathlib
 - AgentFlow framework

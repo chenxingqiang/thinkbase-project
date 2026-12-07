@@ -133,7 +133,10 @@ agentflow/
 
 ## Version Information
 
-Current version: v0.1.2
+Current version: v0.1.2, recorded in [`version.py`](version.py). The notes below are the 0.1.1 changelog.
+
+### 0.1.1
+
 - Enhanced workflow transform functions
 - Added new transformation tools
 - Improved testing and documentation
