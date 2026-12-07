@@ -70,7 +70,10 @@ class AgentSynchronizationInstruction(BaseInstruction):
                     "participants": set(),
                     "ready": set(),
                     "data": {},
-                    "start_time": time.time()
+                    "start_time": time.time(),
+                    # Set when ready-set membership changes so waiters wake
+                    # on arrival instead of polling.
+                    "event": asyncio.Event(),
                 }
             
             # Register participant
@@ -117,12 +120,25 @@ class AgentSynchronizationInstruction(BaseInstruction):
         expected = int(context.params.get(
             "expected_participants", self.coordination_config.max_participants
         ))
-        
-        start_time = time.time()
+
+        # Each waiter has its own width. An arrival sets the shared event;
+        # a waiter whose width is still unmet clears it and waits again.
+        # The clear/recheck pair has no await between them, so an arrival
+        # that landed before the wait cannot be missed.
+        event = sync_point.setdefault("event", asyncio.Event())
+        deadline = time.monotonic() + self.coordination_config.timeout_seconds
         while len(sync_point["ready"]) < expected:
-            if time.time() - start_time > self.coordination_config.timeout_seconds:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
                 raise TimeoutError("Synchronization timeout")
-            await asyncio.sleep(0.05)
+            event.clear()
+            if len(sync_point["ready"]) >= expected:
+                break
+            try:
+                await asyncio.wait_for(event.wait(), timeout=remaining)
+            except TimeoutError:
+                raise TimeoutError("Synchronization timeout") from None
+        event.set()
     
     def _update_metrics(self, sync_id: str):
         """Update coordination metrics."""
@@ -156,6 +172,11 @@ class ResourceCoordinationInstruction(BaseInstruction):
         self.resource_limits = resource_limits
         self.metrics = CoordinationMetrics()
         self.resource_allocations: Dict[str, Dict[str, float]] = {}
+        # Running totals kept in lockstep with resource_allocations so a
+        # request does not rescan every agent. Replacing an agent's
+        # allocation subtracts the previous amounts first, matching the
+        # overwrite semantics of a full recompute.
+        self._usage: Dict[str, float] = {}
     
     async def execute(self, context: ExecutionContext) -> ExecutionResult:
         """Execute resource coordination."""
@@ -197,30 +218,33 @@ class ResourceCoordinationInstruction(BaseInstruction):
     async def _allocate_resources(self, agent_id: str,
                                 request: Dict[str, float]) -> Dict[str, float]:
         """Allocate resources to agent."""
-        # Calculate current utilization
+        # Check against current totals, including this agent's own
+        # allocation. A replacement is applied only after the check, so
+        # a re-request is judged the same way a full rescan judged it.
         current_usage = self._calculate_usage()
-        
-        # Check if request can be satisfied
+
         for resource, amount in request.items():
             if resource not in self.resource_limits:
                 raise ValueError(f"Unknown resource: {resource}")
-            
+
             available = self.resource_limits[resource] - current_usage.get(resource, 0.0)
             if amount > available:
                 raise ValueError(f"Insufficient {resource}: requested {amount}, available {available}")
-        
-        # Allocate resources
+
+        previous = self.resource_allocations.get(agent_id)
+        if previous:
+            for resource, amount in previous.items():
+                self._usage[resource] = self._usage.get(resource, 0.0) - amount
         self.resource_allocations[agent_id] = request
+        for resource, amount in request.items():
+            self._usage[resource] = self._usage.get(resource, 0.0) + amount
         return request
-    
+
     def _calculate_usage(self) -> Dict[str, float]:
-        """Calculate current resource usage."""
+        """Calculate current resource usage from the running totals."""
         usage = {r: 0.0 for r in self.resource_limits}
-        
-        for allocation in self.resource_allocations.values():
-            for resource, amount in allocation.items():
-                usage[resource] += amount
-        
+        for resource, amount in self._usage.items():
+            usage[resource] = usage.get(resource, 0.0) + amount
         return usage
     
     def _update_metrics(self, allocation: Dict[str, float]):

@@ -157,6 +157,29 @@ async def test_optimization_manager(optimization_manager, test_instructions):
     result = optimization_manager.record_execution(optimized, metrics)
     assert isinstance(result, list)
 
+    # Once the path is hot, an unchanged trace is compiled once. A later
+    # recording of the same objects must not re-run the static passes,
+    # and editing the rule table must.
+    dynamic = optimization_manager.dynamic_optimizer
+    calls = {"n": 0}
+    original_optimize = dynamic._optimize_trace
+
+    def _counting(instructions):
+        calls["n"] += 1
+        return original_optimize(instructions)
+
+    dynamic._optimize_trace = _counting
+    for _ in range(dynamic.hot_path_threshold + 4):
+        optimization_manager.record_execution(test_instructions, metrics)
+    assert calls["n"] == 1
+    dynamic.trace_optimizer.add_peephole_pattern(["no-such-name"], ["x"])
+    optimization_manager.record_execution(test_instructions, metrics)
+    assert calls["n"] == 2
+    # Mutating a field the passes read must miss the memo.
+    test_instructions[0].side_effects = False
+    optimization_manager.record_execution(test_instructions, metrics)
+    assert calls["n"] == 3
+
 def test_resource_estimation(pipeline_scheduler, test_instructions):
     """Test resource estimation for instructions."""
     resources = pipeline_scheduler._estimate_resources(test_instructions[0])

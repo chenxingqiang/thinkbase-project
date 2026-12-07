@@ -181,24 +181,34 @@ class StaticOptimizer:
         names.  Replacements are emitted as placeholder instructions so
         the output stays uniformly typed.
         """
+        # Group rules by their first name so a position only tries rules
+        # that can match there. Insertion order inside each group is the
+        # rule-table order, which is the order the linear scan used to
+        # try them. An empty pattern cannot advance the cursor, so it is
+        # ignored rather than retried forever.
+        by_first: Dict[str, List[Tuple[List[str], List[str]]]] = {}
+        for pattern, replacement in self.peephole_patterns.values():
+            if not pattern:
+                continue
+            by_first.setdefault(pattern[0], []).append((pattern, replacement))
+
+        names = [getattr(instr, "name", None) for instr in instructions]
         result = []
         i = 0
-        while i < len(instructions):
+        n = len(instructions)
+        while i < n:
             matched = False
-            for pattern, replacement in self.peephole_patterns.values():
-                if i + len(pattern) <= len(instructions):
-                    # Check if pattern matches
-                    if all(getattr(instructions[i+j], "name", None) == pattern[j] 
-                          for j in range(len(pattern))):
-                        # Apply replacement
-                        for name in replacement:
-                            result.append(_PatternPlaceholderInstruction(
-                                id=name, name=name
-                            ))
-                        i += len(pattern)
-                        matched = True
-                        self.optimization_stats["peephole_applied"] += 1
-                        break
+            for pattern, replacement in by_first.get(names[i], ()):
+                plen = len(pattern)
+                if i + plen <= n and names[i:i + plen] == list(pattern):
+                    for name in replacement:
+                        result.append(_PatternPlaceholderInstruction(
+                            id=name, name=name
+                        ))
+                    i += plen
+                    matched = True
+                    self.optimization_stats["peephole_applied"] += 1
+                    break
             if not matched:
                 result.append(instructions[i])
                 i += 1
@@ -401,6 +411,10 @@ class DynamicOptimizer:
         # so pathological traces cannot loop forever.
         self.trace_optimizer = StaticOptimizer()
         self.max_trace_passes = 4
+        # path_id -> (compile key, optimized trace). A later recording of
+        # the same instruction objects under the same rule table reuses
+        # the compiled form instead of re-running the static passes.
+        self._compiled_traces: Dict[str, Tuple[Tuple, List[Instruction]]] = {}
 
     def record_execution(self, path_id: str, instructions: List[Instruction], 
                         metrics: OptimizationMetrics):
@@ -430,6 +444,7 @@ class DynamicOptimizer:
             self.ema_counters.pop(evicted, None)
             self.performance_stats.pop(evicted, None)
             self.hot_paths.pop(evicted, None)
+            self._compiled_traces.pop(evicted, None)
 
     def _update_ema_counter(self, path_id: str) -> None:
         """Fold one observation into the path's EMA counter (decay gamma)."""
@@ -457,19 +472,59 @@ class DynamicOptimizer:
             return False
         return self._recent_execution_share(path_id) > self.ema_threshold
 
+    def _trace_compile_key(self, instructions: List[Instruction]) -> Tuple:
+        """Identity of a trace compile: the objects, their pass-visible
+        fields, and the rule table.
+
+        Object identity matters because a compiled trace holds those
+        instances. The fields are the ones the static passes read, so
+        mutating ``side_effects`` or the dependency lists on the same
+        objects misses the memo. The rule table is snapshotted so adding
+        or replacing a peephole pattern invalidates it too.
+        """
+        rules = tuple(
+            (name, tuple(replacement))
+            for name, (_pattern, replacement) in
+            self.trace_optimizer.peephole_patterns.items()
+        )
+        structure = tuple(
+            (
+                id(instr),
+                instr.id,
+                getattr(instr, "name", None),
+                getattr(instr, "type", None),
+                bool(getattr(instr, "side_effects", True)),
+                tuple(getattr(instr, "outputs", []) or []),
+                tuple(getattr(instr, "dependencies", []) or []),
+                tuple((getattr(instr, "params", {}) or {}).keys()),
+            )
+            for instr in instructions
+        )
+        return (structure, rules)
+
     def optimize_hot_path(self, path_id: str) -> Optional[List[Instruction]]:
-        """Optimize a hot execution path."""
+        """Optimize a hot execution path.
+
+        An unchanged trace (same instruction instances and pass-visible
+        fields, same peephole table) returns the previously compiled
+        form. The caller receives a new list so it can reorder that
+        list without poisoning the memo. Evicting the path drops it.
+        """
         if path_id not in self.hot_paths:
             return None
-            
+
         instructions = self.hot_paths[path_id]
-        
-        # Apply trace-based optimization
+        key = self._trace_compile_key(instructions)
+        cached = self._compiled_traces.get(path_id)
+        if cached is not None and cached[0] == key:
+            return list(cached[1])
+
         optimized = self._optimize_trace(instructions)
-        
-        # Verify optimization effectiveness
+
         if self._verify_optimization(path_id, optimized):
-            return optimized
+            self._compiled_traces[path_id] = (key, optimized)
+            return list(optimized)
+        self._compiled_traces.pop(path_id, None)
         return None
 
     def _is_path_stable(self, path_id: str) -> bool:

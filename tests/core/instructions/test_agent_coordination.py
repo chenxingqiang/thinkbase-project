@@ -2,6 +2,7 @@
 
 import pytest
 import asyncio
+import time
 from typing import Dict, Any
 from agentflow.core.instructions.agent_coordination import (
     AgentSynchronizationInstruction,
@@ -343,9 +344,13 @@ async def test_barrier_width_from_expected_participants(coordination_config):
         )
         return await instruction.execute(ctx)
 
-    # Two agents, barrier width explicitly 2: both release together.
+    # Two agents, barrier width explicitly 2: both release together,
+    # and the first does not sit through a poll interval.
+    started = time.perf_counter()
     r1, r2 = await asyncio.gather(arrive("a1", 2), arrive("a2", 2))
+    elapsed = time.perf_counter() - started
     assert r1.success and r2.success
+    assert elapsed < 0.04, elapsed
     shared = r1.output["sync_data"]
     assert {v["who"] for v in shared.values()} == {"a1", "a2"}
 

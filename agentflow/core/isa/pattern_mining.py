@@ -34,35 +34,57 @@ class SequenceMiner:
         
     def find_sequences(self,
                       instructions: List[FormalInstruction]) -> List[FrequentSequence]:
-        """Find frequent instruction sequences."""
+        """Find frequent instruction sequences.
+
+        Window counts are tallied once per length. Support, confidence
+        and frequency are the same quantities ``_count_frequency`` would
+        return for each window: overlapping occurrences count, and
+        support is divided by the length of the instruction list.
+        """
         sequences = []
         n = len(instructions)
-        
-        # Generate candidate sequences
-        for length in range(2, min(10, n + 1)):
-            candidates = self._generate_candidates(instructions, length)
-            
-            # Calculate support for each candidate
-            for candidate in candidates:
-                support = self._calculate_support(candidate, instructions)
-                if support >= self.min_support:
-                    confidence = self._calculate_confidence(
-                        candidate,
-                        instructions
+        if n < 2:
+            return sequences
+
+        ids = [instr.id for instr in instructions]
+        # Exclusive upper bound, matching the historical
+        # ``range(2, min(10, n + 1))``: the longest window is 9, not 10.
+        upper = min(10, n + 1)
+        # Length 1 is the antecedent of every length-2 window.
+        counts: Dict[int, Dict[Tuple[str, ...], int]] = {}
+        for length in range(1, upper):
+            counter: Dict[Tuple[str, ...], int] = {}
+            for i in range(n - length + 1):
+                key = tuple(ids[i:i + length])
+                counter[key] = counter.get(key, 0) + 1
+            counts[length] = counter
+
+        for length in range(2, upper):
+            for i in range(n - length + 1):
+                candidate = instructions[i:i + length]
+                if not self._is_valid_candidate(candidate):
+                    continue
+                key = tuple(ids[i:i + length])
+                frequency = counts[length][key]
+                support = frequency / n
+                if support < self.min_support:
+                    continue
+                antecedent_freq = counts[length - 1][tuple(ids[i:i + length - 1])]
+                confidence = (
+                    0.0 if antecedent_freq == 0
+                    else frequency / antecedent_freq
+                )
+                if confidence < self.min_confidence:
+                    continue
+                sequences.append(
+                    FrequentSequence(
+                        instructions=candidate,
+                        support=support,
+                        confidence=confidence,
+                        frequency=frequency,
                     )
-                    if confidence >= self.min_confidence:
-                        sequences.append(
-                            FrequentSequence(
-                                instructions=candidate,
-                                support=support,
-                                confidence=confidence,
-                                frequency=self._count_frequency(
-                                    candidate,
-                                    instructions
-                                )
-                            )
-                        )
-                        
+                )
+
         return sequences
     
     def _generate_candidates(self,
