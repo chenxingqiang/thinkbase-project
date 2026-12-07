@@ -119,8 +119,6 @@ Regenerating a single experiment, rebuilding the PDF, and the live-gateway runs 
 
 `docs/tutorials/` is an older walkthrough of the instruction API. When a tutorial and the paper disagree, follow the paper and the tests.
 
-`supabase/template_sources/` is a pile of LaTeX templates. It is not part of the runtime.
-
 ## A second project in this checkout
 
 [`thesis/`](thesis/) is a master's thesis on a fidelity-gated recommender, written in Chinese, with its own experiment loop. Its guide is [`thesis/README.md`](thesis/README.md). It does not feed the AgentISA numbers.
