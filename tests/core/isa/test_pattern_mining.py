@@ -53,6 +53,32 @@ class TestSequenceMiner:
             assert isinstance(seq.confidence, float)
             assert isinstance(seq.frequency, int)
             assert len(seq.instructions) >= 2
+
+        # A repeated pair is counted on every overlapping window, and
+        # every occurrence of that window is reported with that count.
+        repeated = [
+            FormalInstruction(id="a", name="a"),
+            FormalInstruction(id="b", name="b"),
+            FormalInstruction(id="a", name="a"),
+            FormalInstruction(id="b", name="b"),
+        ]
+        repeated_miner = SequenceMiner(
+            {"min_support": 0.1, "min_confidence": 0.5}
+        )
+        found = repeated_miner.find_sequences(repeated)
+        ab = [s for s in found if [i.id for i in s.instructions] == ["a", "b"]]
+        assert len(ab) == 2
+        assert all(s.frequency == 2 for s in ab)
+        assert all(s.support == pytest.approx(0.5) for s in ab)
+        assert all(s.confidence == pytest.approx(1.0) for s in ab)
+
+        # The historical scan stops at length 9 (range upper bound 10).
+        long = [FormalInstruction(id=str(i), name=str(i)) for i in range(12)]
+        long_found = SequenceMiner(
+            {"min_support": 0.0, "min_confidence": 0.0}
+        ).find_sequences(long)
+        assert max(len(s.instructions) for s in long_found) == 9
+        assert sum(1 for s in long_found if len(s.instructions) == 9) == 4
             
     def test_sequence_validation(self, sample_instructions):
         """Test sequence validation logic."""

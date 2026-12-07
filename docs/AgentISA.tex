@@ -1061,9 +1061,11 @@ not (yet) respond to load or performance signals:
   implemented): sub-trace extraction from observed frequency profiles,
   and performance-triggered recompilation (\texttt{should\_recompile}:
   execution count above threshold \emph{and} observed performance below
-  expectation) remain design-level. The shipped runtime re-optimizes the
-  whole cached sequence once per recording after the threshold is
-  crossed, with no performance feedback loop.
+  expectation) remain design-level. The shipped runtime compiles a hot
+  trace when the recorded instructions or the peephole table change,
+  and reuses that compiled form on later recordings of the same
+  instructions. It does not recompile an unchanged trace on every
+  recording, and it still has no performance feedback loop.
 \end{enumerate}
 
 Two consequences of the shipped design now have shipped remedies the
@@ -2325,10 +2327,11 @@ Challenges}\label{system-limitations-and-challenges}
   a model round trip in Section 5.7, and I.13 separates the two units
   and states the pre-registered design.
 \item
-  \textbf{Performance bottlenecks}: cache memory consumption under large
-  instruction universes; synchronization overhead in barrier-coordinated
-  multi-agent execution; recompilation cost when hot-path thresholds are
-  misconfigured; the \emph{default} hot-path detector keys on exact
+  \textbf{Performance bottlenecks}: per-instruction cache memory under
+  large instruction universes; the wait for the last peer at a
+  multi-agent barrier (waiters wake on arrival); recompilation when a
+  hot path's instructions or rule table change; the \emph{default}
+  hot-path detector keys on exact
   sequence identity, so trace diversity never accumulates counts (the
   opt-in EMA detector of Section 4.2.2 is the remedy, still
   exact-path-keyed---its denominator can be floored by one-shot tails);

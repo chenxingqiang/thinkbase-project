@@ -223,12 +223,15 @@ def test_evicted_path_restarts_ema_accumulation():
     for _ in range(5):
         optimizer.record_execution("hot", instructions, _metrics())
     assert "hot" in optimizer.hot_paths
+    assert optimizer.optimize_hot_path("hot") is not None
+    assert "hot" in optimizer._compiled_traces
 
     # Crowd "hot" out of the tracked set.
     for i in range(2):
         optimizer.record_execution(f"other{i}", _path(f"other{i}"), _metrics())
     assert "hot" not in optimizer.ema_counters
     assert "hot" not in optimizer.hot_paths
+    assert "hot" not in optimizer._compiled_traces
 
     # Re-recording starts a fresh counter: a single observation is not hot.
     optimizer.record_execution("hot", instructions, _metrics())

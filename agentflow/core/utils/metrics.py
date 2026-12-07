@@ -1,7 +1,7 @@
 """Metrics utilities for tracking inference performance."""
 
 from dataclasses import dataclass, field
-from typing import Dict, Any, Optional
+from typing import Any, Dict, List, Optional
 import time
 
 @dataclass
