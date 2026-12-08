@@ -26,14 +26,23 @@ Python 3.11 or newer. `requirements.lock` pins pandas 3.0.6, which does not inst
 git clone https://github.com/chenxingqiang/thinkbase-project.git
 cd thinkbase-project
 python3 -m venv venv
-./venv/bin/pip install -r requirements.lock
 ```
 
-There is no `setup.py`. Run commands from the repository root so Python imports the `agentflow` package that sits next to you.
+macOS and Linux:
 
 ```bash
+./venv/bin/pip install -r requirements.lock
 ./venv/bin/python -c "import agentflow; print(agentflow.__version__)"
 ```
+
+Windows (`cmd`):
+
+```bat
+venv\Scripts\pip install -r requirements.lock
+venv\Scripts\python -c "import agentflow; print(agentflow.__version__)"
+```
+
+There is no `setup.py`. Run commands from the repository root so Python imports the `agentflow` package that sits next to you. The snippets below use `./venv/bin/python`. On Windows, use `venv\Scripts\python` instead.
 
 That should print `0.1.2`.
 
@@ -69,9 +78,11 @@ asyncio.run(main())
 PY
 ```
 
-You should see `{'text': 'hello'}`. That call returns the dict directly. It does not read or write a result cache.
+That block is a bash heredoc. On Windows, save the same class in `hello.py` and run `venv\Scripts\python hello.py`.
 
-The typed cache is a separate switch. `AGENTFLOW_CACHE_POLICY=typed` sends instructions that declare `side_effects=False` through `SoundResultCache`. Run the call inside `tenant_scope(...)` from `agentflow.core.isa.sound_cache`. Without a tenant, an identity-dependent read is refused and every call misses. A read that is the same for every caller can pass `identity_dependent=False` to `SoundResultCache.put`. Section 5.9 of the paper explains why this store is not the default. [`REPRODUCING.md`](REPRODUCING.md) has the one-line check that the suite still passes under the switch.
+You should see `{'text': 'hello'}`. A subclass that implements `execute` itself, like this one, returns that dict and does not consult a cache. `AGENTFLOW_CACHE_POLICY=typed` only changes the shipped composite path, `CompositeInstruction.execute`. It does not wrap an `execute` you wrote, and it does not add a tenant to `self.cache`.
+
+If you call `SoundResultCache` yourself, `put` needs `side_effects=False`. An identity-dependent read also needs `tenant_scope(...)` from `agentflow.core.isa.sound_cache`; without a tenant the store refuses the entry. A read that is the same for every caller must pass `identity_dependent=False` to both `put` and `get`. Passing it only to `put` stores a key that the default `get` will not look up. Section 5.9 of the paper explains why this store is not the default. [`REPRODUCING.md`](REPRODUCING.md) has the one-line check that the suite still passes under the switch.
 
 ## Tests
 

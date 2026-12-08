@@ -14,8 +14,11 @@ Install from this repository. There is no published `agentflow` package and no `
 git clone https://github.com/chenxingqiang/thinkbase-project.git
 cd thinkbase-project
 python3 -m venv venv
-./venv/bin/pip install -r requirements.lock
 ```
+
+macOS and Linux: `./venv/bin/pip install -r requirements.lock`
+
+Windows (`cmd`): `venv\Scripts\pip install -r requirements.lock`
 
 Run commands from that directory so Python imports the local `agentflow` package.
 
@@ -75,7 +78,7 @@ resources:
 
 ```toml
 [dependencies]
-python = ">=3.8,<4.0"
+python = ">=3.11,<4.0"
 numpy = "^1.21.0"
 scikit-learn = "^1.0.0"
 networkx = "^2.6.0"
@@ -139,12 +142,12 @@ agent_isa = AgentISA(config)
 
 1. Create a Dockerfile:
 ```dockerfile
-FROM python:3.8-slim
+FROM python:3.11-slim
 
 WORKDIR /app
 
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+COPY requirements.lock .
+RUN pip install --no-cache-dir -r requirements.lock
 
 COPY . .
 
@@ -185,7 +188,7 @@ Resources:
     Type: AWS::Serverless::Function
     Properties:
       Handler: app.lambda_handler
-      Runtime: python3.8
+      Runtime: python3.11
       MemorySize: 1024
       Timeout: 30
 ```

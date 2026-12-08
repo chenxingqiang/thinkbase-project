@@ -14,8 +14,11 @@ Follow the [repository README](../../README.md). There is no `pip install agentf
 
 ```bash
 python3 -m venv venv
-./venv/bin/pip install -r requirements.lock
 ```
+
+macOS and Linux: `./venv/bin/pip install -r requirements.lock`
+
+Windows (`cmd`): `venv\Scripts\pip install -r requirements.lock`
 
 ## 1. Creating Your First Agent
 

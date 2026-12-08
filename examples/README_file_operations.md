@@ -158,4 +158,4 @@ Feel free to contribute by:
 
 ## License
 
-This example is part of the AgentFlow project and is licensed under the same terms. 
+This repository has no `LICENSE` file. Ask the author before reuse. See the repository README. 
