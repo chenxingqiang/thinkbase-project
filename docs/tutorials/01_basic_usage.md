@@ -4,15 +4,21 @@ This tutorial will guide you through the basic usage of the AgentISA framework, 
 
 ## Prerequisites
 
-- Python 3.8 or higher
-- AgentISA framework installed
+- Python 3.11 or newer
+- This repository installed as described in the [repository README](../../README.md)
 - Basic understanding of async/await in Python
 
 ## Installation
 
+Follow the [repository README](../../README.md). There is no `pip install agentflow` package. From the repository root:
+
 ```bash
-pip install agentflow
+python3 -m venv venv
 ```
+
+macOS and Linux: `./venv/bin/pip install -r requirements.lock`
+
+Windows (`cmd`): `venv\Scripts\pip install -r requirements.lock`
 
 ## 1. Creating Your First Agent
 

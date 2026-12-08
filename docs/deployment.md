@@ -4,34 +4,23 @@
 
 ### Prerequisites
 
-- Python 3.8 or higher
-- pip package manager
-- Virtual environment (recommended)
+- Python 3.11 or newer
+- pip
+- A virtual environment
 
-### Basic Installation
-
-1. Create and activate a virtual environment (recommended):
-```bash
-python -m venv venv
-source venv/bin/activate  # On Unix/macOS
-# or
-.\venv\Scripts\activate  # On Windows
-```
-
-2. Install using pip:
-```bash
-pip install agentflow
-```
-
-### Development Installation
-
-For development purposes, install from source:
+Install from this repository. There is no published `agentflow` package and no `setup.py`. The repository [README](../README.md) is the install path:
 
 ```bash
-git clone https://github.com/yourusername/agentflow.git
-cd agentflow
-pip install -e ".[dev]"
+git clone https://github.com/chenxingqiang/thinkbase-project.git
+cd thinkbase-project
+python3 -m venv venv
 ```
+
+macOS and Linux: `./venv/bin/pip install -r requirements.lock`
+
+Windows (`cmd`): `venv\Scripts\pip install -r requirements.lock`
+
+Run commands from that directory so Python imports the local `agentflow` package.
 
 ## Configuration
 
@@ -89,7 +78,7 @@ resources:
 
 ```toml
 [dependencies]
-python = ">=3.8,<4.0"
+python = ">=3.11,<4.0"
 numpy = "^1.21.0"
 scikit-learn = "^1.0.0"
 networkx = "^2.6.0"
@@ -129,10 +118,7 @@ mypy = "^0.950"
 
 ### Local Deployment
 
-1. Install the package:
-```bash
-pip install agentflow
-```
+1. Install this repository as described in the [repository README](../README.md). There is no `pip install agentflow` package.
 
 2. Create a configuration file:
 ```bash
@@ -156,12 +142,12 @@ agent_isa = AgentISA(config)
 
 1. Create a Dockerfile:
 ```dockerfile
-FROM python:3.8-slim
+FROM python:3.11-slim
 
 WORKDIR /app
 
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+COPY requirements.lock .
+RUN pip install --no-cache-dir -r requirements.lock
 
 COPY . .
 
@@ -202,7 +188,7 @@ Resources:
     Type: AWS::Serverless::Function
     Properties:
       Handler: app.lambda_handler
-      Runtime: python3.8
+      Runtime: python3.11
       MemorySize: 1024
       Timeout: 30
 ```

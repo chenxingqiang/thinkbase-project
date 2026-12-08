@@ -8,7 +8,10 @@ AgentFlow is a powerful and flexible AI Agent Workflow Management System that en
 
 ## Latest Version
 
-Current version: v0.1.2 (see the repository [README](../README.md))
+Current version: v0.1.2, recorded in [`agentflow/version.py`](../agentflow/version.py). The notes below are the 0.1.1 changelog, kept so they are not read as the contents of 0.1.2.
+
+### 0.1.1
+
 - Fixed workflow transform functions to handle step and context parameters
 - Added feature engineering and outlier removal transforms
 - Improved test suite and type hints
@@ -271,7 +274,7 @@ pytest --cov=agentflow tests/
 
 ## License
 
-This project is licensed under the MIT License - see the LICENSE file for details.
+This repository has no `LICENSE` file. Ask the author before you reuse the code or the paper text. The repository [README](../README.md) states the same.
 
 ## Support
 

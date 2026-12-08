@@ -20,20 +20,29 @@ The supplementary material is [`docs/AgentISA_supplementary.md`](docs/AgentISA_s
 
 ## Install
 
-Python 3.10 or newer. The committed results were produced on Python 3.14; `requirements.lock` is the exact set of packages behind those results. `requirements.txt` only records lower bounds.
+Python 3.11 or newer. `requirements.lock` pins pandas 3.0.6, which does not install on 3.10. The committed results were produced on Python 3.14. `requirements.txt` only records lower bounds.
 
 ```bash
 git clone https://github.com/chenxingqiang/thinkbase-project.git
 cd thinkbase-project
 python3 -m venv venv
-./venv/bin/pip install -r requirements.lock
 ```
 
-There is no `setup.py`. Run commands from the repository root so Python imports the `agentflow` package that sits next to you.
+macOS and Linux:
 
 ```bash
+./venv/bin/pip install -r requirements.lock
 ./venv/bin/python -c "import agentflow; print(agentflow.__version__)"
 ```
+
+Windows (`cmd`):
+
+```bat
+venv\Scripts\pip install -r requirements.lock
+venv\Scripts\python -c "import agentflow; print(agentflow.__version__)"
+```
+
+There is no `setup.py`. Run commands from the repository root so Python imports the `agentflow` package that sits next to you. The snippets below use `./venv/bin/python`. On Windows, use `venv\Scripts\python` instead.
 
 That should print `0.1.2`.
 
@@ -69,9 +78,11 @@ asyncio.run(main())
 PY
 ```
 
-You should see `{'text': 'hello'}`.
+That block is a bash heredoc. On Windows, save the same class in `hello.py` and run `venv\Scripts\python hello.py`.
 
-The result cache on that path is the legacy store. A typed cache that keeps the tenant in the key and drops entries a write can touch is opt-in: set `AGENTFLOW_CACHE_POLICY=typed` for instructions that declare `side_effects=False`. The paper's Section 5.9 explains why that is not the default. [`REPRODUCING.md`](REPRODUCING.md) has the one-line check that the suite still passes under the switch.
+You should see `{'text': 'hello'}`. A subclass that implements `execute` itself, like this one, returns that dict and does not consult a cache. `AGENTFLOW_CACHE_POLICY=typed` only changes the shipped composite path, `CompositeInstruction.execute`. It does not wrap an `execute` you wrote, and it does not add a tenant to `self.cache`.
+
+If you call `SoundResultCache` yourself, `put` needs `side_effects=False`. An identity-dependent read also needs `tenant_scope(...)` from `agentflow.core.isa.sound_cache`; without a tenant the store refuses the entry. A read that is the same for every caller must pass `identity_dependent=False` to both `put` and `get`. Passing it only to `put` stores a key that the default `get` will not look up. Section 5.9 of the paper explains why this store is not the default. [`REPRODUCING.md`](REPRODUCING.md) has the one-line check that the suite still passes under the switch.
 
 ## Tests
 
@@ -81,7 +92,7 @@ The result cache on that path is the legacy store. A typed cache that keeps the 
 
 [`REPRODUCING.md`](REPRODUCING.md) records the expected summary: `1457 passed, 14 skipped`. Two practical notes from that file, because they fail collection in otherwise healthy checkouts:
 
-- Coordination tests start a local Ray session. If `$HOME` is not writable, point `HOME` at a directory that is, or set `RAY_AUTH_MODE=disabled`.
+- Coordination tests start a local Ray session. If `$HOME` is not writable, point `HOME` at a directory that is. The workflow API test binds its Ray dashboard to `127.0.0.1`.
 - A SOCKS proxy in `all_proxy` makes `litellm` fail at import when `socksio` is absent. Unset `all_proxy` and `ALL_PROXY` before collecting.
 
 A smaller slice, the coordination and security tests the paper counts as 43:
